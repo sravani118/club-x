@@ -127,18 +127,23 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       ];
 
       String userRole = 'student'; // Default role
+      final userEmail = _emailController.text.trim().toLowerCase();
 
       // First check if email is in admin list (takes priority)
-      if (adminEmails.contains(_emailController.text.trim().toLowerCase())) {
+      if (adminEmails.contains(userEmail)) {
         userRole = 'admin';
+        debugPrint('🔐 [LOGIN] Admin email detected: $userEmail');
         
         // Update or create Firestore document with admin role (use merge to preserve existing fields like name, profileImage)
         await FirebaseFirestore.instance
             .collection('users')
             .doc(userCredential.user!.uid)
             .set({
-          'email': _emailController.text.trim(),
+          'email': userEmail,
           'role': 'admin',
+          'name': userDoc.exists && userDoc.data()?['name'] != null 
+              ? userDoc.data()!['name'] 
+              : 'Admin',
           'createdAt': userDoc.exists && userDoc.data()?['createdAt'] != null
               ? userDoc.data()!['createdAt']
               : FieldValue.serverTimestamp(),
@@ -151,6 +156,8 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         debugPrint('✅ [LOGIN] Existing user - role: $userRole');
         if (userRole == 'coordinator') {
           debugPrint('🏛️ [LOGIN] Coordinator detected - clubId: ${userData['clubId']}');
+        } else if (userRole == 'student') {
+          debugPrint('🎓 [LOGIN] Student detected - studentId: ${userData['studentId']}');
         }
         
         // Auto-assign Student ID for students who don't have one (migration logic)
@@ -272,7 +279,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Login successful!'),
+            content: Text('Login successful as ${userRole.substring(0, 1).toUpperCase()}${userRole.substring(1)}!'),
             backgroundColor: const Color(0xFFFF6B2C),
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -280,6 +287,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         );
 
         // Redirect based on role
+        debugPrint('🚀 [LOGIN] Navigating to: $userRole dashboard');
         if (userRole == 'admin') {
           context.go('/admin');
         } else if (userRole == 'coordinator') {
