@@ -134,63 +134,99 @@ class _SignupScreenState extends State<SignupScreen> with SingleTickerProviderSt
       );
 
       final uid = userCredential.user!.uid;
+      final selectedRole = widget.selectedRole.toLowerCase();
 
-      // Use transaction to generate unique Student ID
-      final generatedStudentId = await FirebaseFirestore.instance.runTransaction<String>((transaction) async {
-        // Reference to counter document
-        final counterRef = FirebaseFirestore.instance
-            .collection('counters')
-            .doc('studentCounter');
-        
-        // Get current counter value
-        final counterDoc = await transaction.get(counterRef);
-        
-        int currentCount;
-        if (!counterDoc.exists) {
-          // First student - initialize counter
-          currentCount = 0;
-        } else {
-          currentCount = counterDoc.data()?['current'] ?? 0;
+      // Only students get Student IDs
+      if (selectedRole == 'student') {
+        // Use transaction to generate unique Student ID
+        final generatedStudentId = await FirebaseFirestore.instance.runTransaction<String>((transaction) async {
+          // Reference to counter document
+          final counterRef = FirebaseFirestore.instance
+              .collection('counters')
+              .doc('studentCounter');
+          
+          // Get current counter value
+          final counterDoc = await transaction.get(counterRef);
+          
+          int currentCount;
+          if (!counterDoc.exists) {
+            // First student - initialize counter
+            currentCount = 0;
+          } else {
+            currentCount = counterDoc.data()?['current'] ?? 0;
+          }
+          
+          // Increment counter
+          final newCount = currentCount + 1;
+          
+          // Generate formatted Student ID
+          final paddedNumber = newCount.toString().padLeft(4, '0');
+          final studentId = 'CLX-STU-$paddedNumber';
+          
+          // Update counter
+          transaction.set(counterRef, {'current': newCount});
+          
+          // Create user document with generated Student ID
+          final userRef = FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid);
+          
+          transaction.set(userRef, {
+            'name': _nameController.text.trim(),
+            'email': _emailController.text.trim(),
+            'role': selectedRole,
+            'studentId': studentId,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+          
+          return studentId;
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Account created! Your Student ID: $generatedStudentId'),
+              backgroundColor: const Color(0xFFFF6B2C),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 4),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          );
+          
+          context.go('/student');
         }
-        
-        // Increment counter
-        final newCount = currentCount + 1;
-        
-        // Generate formatted Student ID
-        final paddedNumber = newCount.toString().padLeft(4, '0');
-        final studentId = 'CLX-STU-$paddedNumber';
-        
-        // Update counter
-        transaction.set(counterRef, {'current': newCount});
-        
-        // Create user document with generated Student ID
-        final userRef = FirebaseFirestore.instance
+      } else {
+        // Admin or Coordinator - create without Student ID
+        await FirebaseFirestore.instance
             .collection('users')
-            .doc(uid);
-        
-        transaction.set(userRef, {
+            .doc(uid)
+            .set({
           'name': _nameController.text.trim(),
           'email': _emailController.text.trim(),
-          'role': 'student',
-          'studentId': studentId,
+          'role': selectedRole,
           'createdAt': FieldValue.serverTimestamp(),
         });
-        
-        return studentId;
-      });
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Account created! Your Student ID: $generatedStudentId'),
-            backgroundColor: const Color(0xFFFF6B2C),
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 4),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        );
-        
-        context.go('/student');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Account created as ${selectedRole.substring(0, 1).toUpperCase()}${selectedRole.substring(1)}!'),
+              backgroundColor: const Color(0xFFFF6B2C),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          );
+          
+          // Navigate based on role
+          if (selectedRole == 'admin') {
+            context.go('/admin');
+          } else if (selectedRole == 'coordinator') {
+            context.go('/coordinator');
+          } else {
+            context.go('/student');
+          }
+        }
       }
     } on FirebaseAuthException catch (e) {
       String errorMessage;

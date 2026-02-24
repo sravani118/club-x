@@ -83,18 +83,23 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
 
         if (userDoc.exists) {
           final role = (userDoc.data()?['role'] ?? 'student').toString().trim().toLowerCase();
+          debugPrint('🔄 [SPLASH] User already logged in - role: $role');
           
           // Navigate based on role
           if (role == 'admin') {
+            debugPrint('🚀 [SPLASH] Navigating to admin dashboard');
             context.go('/admin');
           } else if (role == 'coordinator') {
+            debugPrint('🚀 [SPLASH] Navigating to coordinator dashboard');
             context.go('/coordinator');
           } else {
+            debugPrint('🚀 [SPLASH] Navigating to student dashboard');
             context.go('/student');
           }
           return;
         }
       } catch (e) {
+        debugPrint('❌ [SPLASH] Error fetching role: $e');
         // If error fetching role, sign out and go to role selection
         await FirebaseAuth.instance.signOut();
       }
